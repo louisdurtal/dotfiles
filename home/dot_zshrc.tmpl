@@ -1,0 +1,162 @@
+# Minimal, airgap-safe Zsh configuration (managed by chezmoi, vendored plugins)
+
+# --- Environment & PATH ---
+typeset -U path PATH
+path=("${HOME}/.local/bin" "/usr/local/bin" $path)
+export PATH
+
+export EDITOR="vim"
+export VISUAL="vim"
+export PAGER="${PAGER:-less}"
+export LESS="-FRX"
+
+# --- History ---
+HISTFILE="${HOME}/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt EXTENDED_HISTORY
+setopt SHARE_HISTORY
+setopt INC_APPEND_HISTORY
+setopt HIST_IGNORE_DUPS
+setopt HIST_IGNORE_ALL_DUPS
+setopt HIST_FIND_NO_DUPS
+setopt HIST_SAVE_NO_DUPS
+setopt HIST_IGNORE_SPACE
+setopt HIST_REDUCE_BLANKS
+setopt HIST_VERIFY
+
+# --- Keep it quiet & monochrome ---
+setopt NO_BEEP
+
+# Reclaim ^S / ^Q from terminal flow control (https://superuser.com/a/385290)
+if [[ -t 0 ]]; then
+  stty start undef 2>/dev/null || true
+  stty stop undef 2>/dev/null || true
+fi
+
+# --- Vendored Zsh plugins (no plugin manager; updated manually via scripts/update-plugins.sh) ---
+_ZSH_PLUGIN_DIR="${HOME}/.local/share/zsh-plugins"
+
+# Configure zsh-vi-mode before sourcing:
+# - Source-time init so our custom bindings below are never clobbered
+# - Cursor shape tracks vi mode
+# - Start in NORMAL mode and keep mode unchanged across RET
+function zvm_config() {
+  ZVM_INIT_MODE=sourcing
+  ZVM_CURSOR_STYLE_ENABLED=true
+  ZVM_LINE_INIT_MODE=$ZVM_MODE_LAST
+  ZVM_MODE=$ZVM_MODE_NORMAL
+  ZVM_VI_SURROUND_BINDKEY=classic
+  ZVM_VI_HIGHLIGHT_FOREGROUND=default
+  ZVM_VI_HIGHLIGHT_BACKGROUND=default
+  ZVM_VI_HIGHLIGHT_EXTRASTYLE=underline
+  ZVM_LAZY_KEYBINDINGS=false
+}
+
+if [[ -r "${_ZSH_PLUGIN_DIR}/zsh-vi-mode/zsh-vi-mode.plugin.zsh" ]]; then
+  source "${_ZSH_PLUGIN_DIR}/zsh-vi-mode/zsh-vi-mode.plugin.zsh"
+else
+  # Fallback if plugins are not yet vendored
+  bindkey -v
+fi
+
+if [[ -r "${_ZSH_PLUGIN_DIR}/zsh-history-substring-search/zsh-history-substring-search.zsh" ]]; then
+  HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_FOUND='underline'
+  HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_NOT_FOUND='none'
+  HISTORY_SUBSTRING_SEARCH_ENSURE_UNIQUE=1
+  source "${_ZSH_PLUGIN_DIR}/zsh-history-substring-search/zsh-history-substring-search.zsh"
+fi
+
+if [[ -r "${_ZSH_PLUGIN_DIR}/zsh-autopair/autopair.zsh" ]]; then
+  source "${_ZSH_PLUGIN_DIR}/zsh-autopair/autopair.zsh"
+fi
+
+# --- Custom ZLE widgets ---
+# Toggle sudo prefix on current command line (or recall previous command with sudo)
+function sudo-command-line() {
+  [[ -z "${BUFFER}" ]] && zle up-history
+  if [[ "${BUFFER}" == sudo\ * ]]; then
+    BUFFER="${BUFFER#sudo }"
+  else
+    BUFFER="sudo ${BUFFER}"
+  fi
+  zle end-of-line
+}
+zle -N sudo-command-line
+
+# Pipe the last executed command through $PAGER
+function pagerlast() {
+  local last_cmd
+  last_cmd="$(fc -ln -1)"
+  BUFFER="${last_cmd} | ${PAGER:-less}"
+  zle accept-line
+}
+zle -N pagerlast
+
+# --- Keybindings ---
+if (( $+widgets[history-substring-search-up] )); then
+  bindkey -M vicmd 'k' history-substring-search-up
+  bindkey -M vicmd 'j' history-substring-search-down
+  bindkey -M viins '^K' history-substring-search-up
+  bindkey -M viins '^J' history-substring-search-down
+  bindkey -M vicmd '^K' history-substring-search-up
+  bindkey -M vicmd '^J' history-substring-search-down
+fi
+
+bindkey -r '^[^[' 2>/dev/null || true
+bindkey -M vicmd '^S' sudo-command-line
+bindkey -M viins '^S' sudo-command-line
+
+bindkey -M viins '^R' pagerlast
+bindkey -M vicmd '^R' pagerlast
+
+# --- zoxide ---
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init zsh --cmd j)"
+  alias jb="j -"
+  alias ju="j .."
+fi
+
+# --- direnv ---
+if command -v direnv >/dev/null 2>&1; then
+  eval "$(direnv hook zsh)"
+fi
+
+# --- Aliases ---
+{{- if eq .chezmoi.os "darwin" }}
+alias mls="stat -f '%A %N'"
+{{- else }}
+alias mls="stat -c '%a %n'"
+{{- end }}
+alias s="sudo -E"
+
+# --- Starship prompt (2-line status + transient output compaction) ---
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init zsh)"
+  _DOTFILES_STARSHIP_PROMPT="${PROMPT}"
+
+  _dotfiles_restore_prompt() {
+    PROMPT="${_DOTFILES_STARSHIP_PROMPT}"
+  }
+  precmd_functions+=(_dotfiles_restore_prompt)
+
+  _dotfiles_transient_accept_line() {
+    PROMPT='> '
+    RPROMPT=''
+    zle .reset-prompt
+    zle .accept-line
+  }
+  zle -N accept-line _dotfiles_transient_accept_line
+
+  TRAPINT() {
+    if zle; then
+      PROMPT='> '
+      RPROMPT=''
+      zle .reset-prompt
+    fi
+    return $(( 128 + $1 ))
+  }
+fi
+
+# Optional host-local overrides (never tracked in git)
+[[ -r "${HOME}/.zshrc.local" ]] && source "${HOME}/.zshrc.local"

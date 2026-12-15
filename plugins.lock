@@ -1,0 +1,15 @@
+# Pinned vendored plugin manifest (updated manually via scripts/update-plugins.sh)
+# Format: <kind> <name> <repo_url> <ref> <resolved_commit>
+# Run `./scripts/update-plugins.sh` to fetch/refresh vendored copies and pin exact SHAs.
+
+zsh zsh-vi-mode https://github.com/jeffreytse/zsh-vi-mode.git v0.11.0 ea1f58ab9b1f3eac50e2cde3e3bc612049ef683b
+zsh zsh-history-substring-search https://github.com/zsh-users/zsh-history-substring-search.git v1.1.0 400e58a87f72ecec14f783fbd29bc6be4ff1641c
+zsh zsh-autopair https://github.com/hlissner/zsh-autopair.git master 449a7c3d095bc8f3d78cf37b9549f8bb4c383f3d
+
+vim vim-surround https://github.com/tpope/vim-surround.git master 3d188ed2113431cf8dac77be61b842acb64433d9
+vim vim-repeat https://github.com/tpope/vim-repeat.git master 65846025c15494983dafe5e3b46c8f88ab2e9635
+vim vim-commentary https://github.com/tpope/vim-commentary.git master 64a654ef4a20db1727938338310209b6a63f60c9
+vim vim-sneak https://github.com/justinmk/vim-sneak.git master feea86adcfbf8e6b5e71fdd5f4f5736fd8819fdb
+vim vim-easymotion https://github.com/easymotion/vim-easymotion.git v3.0.0 c97e03dcfcb96f7206ce5e45e117a6cdd4fa660f
+vim vim-visual-multi https://github.com/mg979/vim-visual-multi.git master a6975e7c1ee157615bbc80fc25e4392f71c344d4
+vim editorconfig-vim https://github.com/editorconfig/editorconfig-vim.git v1.2.1 3c2813f2566d9392ff3614248c5db43c3fda9d5f

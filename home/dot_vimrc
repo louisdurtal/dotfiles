@@ -1,0 +1,146 @@
+" Minimal, airgap-safe Vim configuration (native pack/vendor/start/, zero Python)
+
+" --- Base settings (preserved from classic config) ---
+set nocompatible
+set tabstop=4
+set shiftwidth=4
+set visualbell
+set nospell
+set showmode
+set ruler
+set hidden
+set shortmess+=I
+set nolist
+set listchars=eol:$,tab:>-,trail:~,extends:>,precedes:<
+set wildoptions=
+
+syntax off
+
+" --- [modern] Suggested modernizations (commented so you can easily prune) ---
+" [modern] Silence visualbell terminal flash while still suppressing audible beep
+set t_vb=
+" [modern] Enable filetype plugins & indent (keeps `syntax off`, gives vim-commentary proper commentstring)
+filetype plugin indent on
+" [modern] Fast Esc handling inside tmux (eliminates 50-100ms delay leaving insert mode)
+set ttimeout
+set ttimeoutlen=10
+" [modern] Incremental search + smart case sensitivity (case-insensitive unless uppercase typed)
+set incsearch
+set hlsearch
+set ignorecase
+set smartcase
+" [modern] Keep 5 lines of context above/below cursor when scrolling
+set scrolloff=5
+" [modern] Open new splits to the right / below (matches tmux/Doom mental model)
+set splitright
+set splitbelow
+" [modern] Command-line tab completion bar (delete if you prefer raw wildoptions="")
+set wildmenu
+set wildmode=longest:full,full
+" [modern] Faster CursorHold / swap write responsiveness
+set updatetime=300
+" [modern] Persistent undo across Vim restarts (stored under ~/.vim/undo//)
+set undofile
+" [modern] Backspace works over indent, eol, and start of insert
+set backspace=indent,eol,start
+
+" --- Backup, undo, and swap under ~/.vim/{backup,undo,swap} ---
+for s:dir in ['backup', 'undo', 'swap']
+  let s:path = expand('~/.vim/' . s:dir)
+  if !isdirectory(s:path)
+    call mkdir(s:path, 'p', 0700)
+  endif
+endfor
+set backup
+set backupdir=~/.vim/backup//
+set undodir=~/.vim/undo//
+set directory=~/.vim/swap//
+
+" --- .editorconfig support (Vim 9.1 built-in guarded; falls back to vendored editorconfig-vim) ---
+if has('patch-9.1.0000')
+  packadd! editorconfig
+  let g:loaded_editorconfig = 1
+endif
+
+" --- Vendored plugin configuration (loaded automatically from ~/.vim/pack/vendor/start/) ---
+" vim-sneak (lightweight evil-snipe: 2-char s/S and enhanced f/t)
+let g:sneak#s_next = 1
+
+" vim-easymotion: disable default <Leader><Leader> bindings; expose only Doom's gss / gsj / gsk
+let g:EasyMotion_do_mapping = 0
+let g:EasyMotion_smartcase = 1
+nmap gss <Plug>(easymotion-s2)
+xmap gss <Plug>(easymotion-s2)
+omap gss <Plug>(easymotion-s2)
+nmap gsj <Plug>(easymotion-j)
+xmap gsj <Plug>(easymotion-j)
+omap gsj <Plug>(easymotion-j)
+nmap gsk <Plug>(easymotion-k)
+xmap gsk <Plug>(easymotion-k)
+omap gsk <Plug>(easymotion-k)
+
+" vim-visual-multi (lightweight pure-Vimscript multi-cursor alternative to evil-multiedit)
+let g:VM_theme = 'default'
+let g:VM_silent_exit = 1
+
+" --- Doom Emacs compatible leader bindings ---
+nnoremap <SPACE> <Nop>
+let mapleader = " "
+
+" Buffers
+nnoremap <leader>bb :ls<CR>:b<Space>
+nnoremap <leader>bB :buffers<CR>
+nnoremap <leader>bd :bd<CR>
+nnoremap <leader>bn :bn<CR>
+nnoremap <leader>bp :bp<CR>
+nnoremap <leader>bl :b#<CR>
+" [modern] Doom SPC < (quick buffer switch)
+nnoremap <leader>< :ls<CR>:b<Space>
+
+" Files
+nnoremap <leader>ff :Ex<CR>
+" [modern] Doom SPC . (find/open file relative to current buffer's directory)
+nnoremap <leader>. :e <C-R>=expand('%:p:h') . '/'<CR>
+nnoremap <leader>fs :w<CR>
+nnoremap <leader>fS :w<Space>
+nnoremap <leader>fp :e $MYVIMRC<CR>
+" https://stackoverflow.com/questions/2600783/how-does-the-vim-write-with-sudo-trick-work
+nnoremap <leader>fu :execute 'silent! write !sudo tee % >/dev/null' <bar> edit!<CR>
+cnoremap w!! execute 'silent! write !sudo tee % >/dev/null' <bar> edit!
+
+" [modern] Doom SPC x (open disposable scratch buffer)
+function! s:OpenScratchBuffer() abort
+  enew
+  setlocal buftype=nofile bufhidden=hide noswapfile
+  file [Scratch]
+endfunction
+nnoremap <leader>x :call <SID>OpenScratchBuffer()<CR>
+
+" [modern] Doom SPC c (compile-mode equivalent via Vim Quickfix list)
+nnoremap <leader>cc :make<CR>:copen<CR>
+nnoremap <leader>cC :setlocal makeprg=
+nnoremap <leader>co :copen<CR>
+nnoremap <leader>cq :cclose<CR>
+nnoremap <leader>cn :cnext<CR>
+nnoremap <leader>cp :cprev<CR>
+
+" Toggles
+nnoremap <leader>tl :set number!<CR>
+nnoremap <leader>tL :set relativenumber!<CR>
+nnoremap <leader>ts :set list!<CR>
+nnoremap <leader>tp :set paste!<CR>
+" [modern] Clear active search highlight
+nnoremap <leader>sc :nohlsearch<CR>
+
+" Windows
+nnoremap <leader>wd :close<CR>
+nnoremap <leader>ws :split<CR>
+nnoremap <leader>wv :vsplit<CR>
+nnoremap <leader>wj <C-W>j
+nnoremap <leader>wk <C-W>k
+nnoremap <leader>wh <C-W>h
+nnoremap <leader>wl <C-W>l
+
+" Quit / Reload
+nnoremap <leader>qq :q<CR>
+nnoremap <leader>qr :source $MYVIMRC<CR>

@@ -1,0 +1,77 @@
+#!/bin/sh
+# brv [-f] <backup_file>
+# Revert a backup created by bcp/bmv (<name>.%Y%m%dT%H%M%S.bak) into the current
+# working directory via mv. Refuses to overwrite unless -f is passed.
+set -eu
+
+usage() {
+  printf 'Usage: %s [-f] <backup_file>\n' "$(basename "$0")" >&2
+  exit 2
+}
+
+force=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -f)
+      force=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [ "$#" -ne 1 ]; then
+  usage
+fi
+
+src="$1"
+while [ "${src%/}" != "$src" ] && [ "$src" != "/" ]; do
+  src="${src%/}"
+done
+
+if [ ! -e "$src" ] && [ ! -L "$src" ]; then
+  printf '%s: backup does not exist: %s\n' "$(basename "$0")" "$src" >&2
+  exit 1
+fi
+
+base="$(basename "$src")"
+case "$base" in
+  *.[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9].bak)
+    no_bak="${base%.bak}"
+    orig="${no_bak%.*}"
+    ;;
+  *)
+    printf '%s: not a recognized backup filename (<name>.YYYYMMDDTHHMMSS.bak): %s\n' "$(basename "$0")" "$base" >&2
+    exit 1
+    ;;
+esac
+
+if [ -z "$orig" ]; then
+  printf '%s: cannot determine original filename from: %s\n' "$(basename "$0")" "$base" >&2
+  exit 1
+fi
+
+dest="./${orig}"
+
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  if [ "$force" -ne 1 ]; then
+    printf '%s: refusing to overwrite existing %s (pass -f to overwrite)\n' "$(basename "$0")" "$dest" >&2
+    exit 1
+  fi
+  rm -rf -- "$dest"
+fi
+
+mv -- "$src" "$dest"
+printf '%s\n' "$dest"

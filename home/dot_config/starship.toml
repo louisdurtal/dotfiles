@@ -1,0 +1,30 @@
+# Minimal monochrome 2-line Starship prompt (zero colors, zero emojis)
+add_newline = false
+format = """$hostname$directory$git_branch$cmd_duration
+$character"""
+
+[hostname]
+ssh_only = false
+format = "[$hostname]($style) "
+style = ""
+
+[directory]
+truncation_length = 4
+truncate_to_repo = false
+format = "[$path]($style) "
+style = ""
+
+[git_branch]
+symbol = ""
+format = "[(git:$branch)]($style) "
+style = ""
+
+[cmd_duration]
+min_time = 1000
+format = "[$duration]($style) "
+style = ""
+
+[character]
+success_symbol = "$ "
+error_symbol = "! "
+vicmd_symbol = ": "

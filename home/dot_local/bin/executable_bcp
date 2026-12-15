@@ -1,0 +1,77 @@
+#!/bin/sh
+# bcp [-t [dir]] <name>
+# Copy <name> to <name>.%Y%m%dT%H%M%S.bak (or into [dir], or ${TEMP:-${TMPDIR:-/tmp}} when -t has no arg).
+set -eu
+
+usage() {
+  printf 'Usage: %s [-t [dir]] <name>\n' "$(basename "$0")" >&2
+  exit 2
+}
+
+dest_dir=""
+use_dest_dir=0
+
+if [ "$#" -lt 1 ]; then
+  usage
+fi
+
+case "$1" in
+  -h|--help)
+    usage
+    ;;
+  -t)
+    use_dest_dir=1
+    if [ "$#" -eq 2 ]; then
+      dest_dir="${TEMP:-${TMPDIR:-/tmp}}"
+      src="$2"
+    elif [ "$#" -eq 3 ]; then
+      dest_dir="$2"
+      src="$3"
+    else
+      usage
+    fi
+    ;;
+  -*)
+    usage
+    ;;
+  *)
+    if [ "$#" -ne 1 ]; then
+      usage
+    fi
+    src="$1"
+    ;;
+esac
+
+# Strip trailing slashes (unless path is literally "/")
+while [ "${src%/}" != "$src" ] && [ "$src" != "/" ]; do
+  src="${src%/}"
+done
+
+if [ ! -e "$src" ] && [ ! -L "$src" ]; then
+  printf '%s: source does not exist: %s\n' "$(basename "$0")" "$src" >&2
+  exit 1
+fi
+
+ts="$(date '+%Y%m%dT%H%M%S')"
+base="$(basename "$src")"
+
+if [ "$use_dest_dir" -eq 1 ]; then
+  if [ ! -d "$dest_dir" ]; then
+    printf '%s: target directory does not exist: %s\n' "$(basename "$0")" "$dest_dir" >&2
+    exit 1
+  fi
+  while [ "${dest_dir%/}" != "$dest_dir" ] && [ "$dest_dir" != "/" ]; do
+    dest_dir="${dest_dir%/}"
+  done
+  dest="${dest_dir}/${base}.${ts}.bak"
+else
+  dest="${src}.${ts}.bak"
+fi
+
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  printf '%s: refusing to overwrite existing backup: %s\n' "$(basename "$0")" "$dest" >&2
+  exit 1
+fi
+
+cp -Rp -- "$src" "$dest"
+printf '%s\n' "$dest"

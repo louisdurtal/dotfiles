@@ -1,0 +1,6 @@
+# Sensible MySQL / MariaDB CLI defaults
+[mysql]
+prompt = "\\u@\\h [\\d]> "
+auto-rehash
+pager = less -SFX
+show-warnings

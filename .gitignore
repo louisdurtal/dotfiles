@@ -1,0 +1,6 @@
+prompt.md
+prompt.md.*
+dist/
+*.tgz
+*.tar.gz
+.DS_Store
