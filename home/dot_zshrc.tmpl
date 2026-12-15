@@ -55,6 +55,10 @@ function zvm_config() {
 
 if [[ -r "${_ZSH_PLUGIN_DIR}/zsh-vi-mode/zsh-vi-mode.plugin.zsh" ]]; then
   source "${_ZSH_PLUGIN_DIR}/zsh-vi-mode/zsh-vi-mode.plugin.zsh"
+  # zvm_init initializes ZVM_MODE to INSERT whenever ZVM_LINE_INIT_MODE is
+  # ZVM_MODE_LAST (empty). Force the very first prompt to start in NORMAL mode
+  # while keeping ZVM_LINE_INIT_MODE=$ZVM_MODE_LAST across subsequent commands.
+  ZVM_MODE=$ZVM_MODE_NORMAL
 else
   # Fallback if plugins are not yet vendored
   bindkey -v

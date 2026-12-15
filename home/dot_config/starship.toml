@@ -25,6 +25,6 @@ format = "[$duration]($style) "
 style = ""
 
 [character]
-success_symbol = "$ "
-error_symbol = "! "
-vicmd_symbol = ": "
+success_symbol = '\$ '
+error_symbol = '! '
+vicmd_symbol = ': '
