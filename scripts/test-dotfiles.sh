@@ -96,3 +96,18 @@ for req in \
   test -f "${REPO_ROOT}/${req}" || { echo "Missing ${req}" >&2; exit 1; }
 done
 echo "  [OK] All required files present"
+
+echo "=== 5. Guard against chezmoi-special filenames inside vendored plugins ==="
+BAD_VENDOR="$(
+  find "${REPO_ROOT}/home/dot_local/share/zsh-plugins" "${REPO_ROOT}/home/dot_vim/pack/vendor/start" \
+    \( -name 'run_*' -o -name 'modify_*' -o -name 'create_*' -o -name 'remove_*' \
+       -o -name 'symlink_*' -o -name 'exact_*' -o -name 'private_*' \
+       -o -name 'readonly_*' -o -name 'empty_*' -o -name 'executable_*' \
+       -o -name 'encrypted_*' -o -name 'dot_*' -o -name '*.tmpl' \) 2>/dev/null || true
+)"
+if [ -n "${BAD_VENDOR}" ]; then
+  echo "ERROR: vendored plugin contains chezmoi-special filename(s):" >&2
+  echo "${BAD_VENDOR}" >&2
+  exit 1
+fi
+echo "  [OK] No chezmoi-special filenames in vendored plugins"

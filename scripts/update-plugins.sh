@@ -62,12 +62,22 @@ while IFS= read -r line || [ -n "${line}" ]; do
 
   rm -rf "${dest}"
   mkdir -p "${dest}"
-  # Copy files without .git / CI metadata to keep the repo small and clean
+  # Copy files without .git, CI metadata, test suites, or chezmoi-special filenames
+  # (e.g. `run_*` would be executed by chezmoi as a lifecycle script on `chezmoi apply`!)
   tar -C "${clone_dir}" \
     --exclude='.git' \
     --exclude='.github' \
     --exclude='.gitattributes' \
     --exclude='.gitignore' \
+    --exclude='test' \
+    --exclude='tests' \
+    --exclude='t' \
+    --exclude='run_*' \
+    --exclude='modify_*' \
+    --exclude='create_*' \
+    --exclude='remove_*' \
+    --exclude='symlink_*' \
+    --exclude='*.tmpl' \
     -cf - . | tar -C "${dest}" -xf -
 
   printf '%s %s %s %s %s\n' "${kind}" "${name}" "${url}" "${ref}" "${resolved}" >> "${NEW_LOCK}"
