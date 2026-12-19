@@ -41,7 +41,9 @@ jobs:
           TMP="$(mktemp -d)"
           tar -xzf dist/dotfiles-linux-amd64-*.tgz -C "${TMP}"
           BUNDLE_DIR="$(find "${TMP}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          HOME="${TMP}/fakehome" "${BUNDLE_DIR}/install-offline.sh" --bin-dir "${TMP}/bin"
+          mkdir -p "${TMP}/fakehome"
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME \
+            HOME="${TMP}/fakehome" "${BUNDLE_DIR}/install-offline.sh" --bin-dir "${TMP}/bin"
           test -x "${TMP}/bin/chezmoi"
           test -x "${TMP}/bin/starship"
           test -x "${TMP}/bin/uv"
@@ -50,6 +52,7 @@ jobs:
           test -f "${TMP}/fakehome/.zshrc"
           test -f "${TMP}/fakehome/.vimrc"
           test -f "${TMP}/fakehome/.tmux.conf"
+          test -f "${TMP}/fakehome/.config/starship.toml"
           test -x "${TMP}/fakehome/.local/bin/bcp"
           rm -rf "${TMP}"
 
@@ -93,5 +96,5 @@ jobs:
             dist/dotfiles-*.tgz \
             dist/SHA256SUMS \
             --title "Dotfiles offline bundle ${TAG}" \
-            --notes "Self-contained offline dotfiles + pinned single-binaries (chezmoi, starship, uv, fq)." \
+            --notes "Self-contained offline dotfiles + pinned single-binaries (chezmoi, starship, uv, fq, dasel)." \
             || gh release upload "${TAG}" dist/dotfiles-*.tgz dist/SHA256SUMS --clobber

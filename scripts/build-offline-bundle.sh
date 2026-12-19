@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a self-contained offline bundle:
 #   dist/dotfiles-<os>-<arch>-<short-sha>.tgz
-# Bundles pinned single-binaries (chezmoi, starship, uv, fq), the full vendored
+# Bundles pinned single-binaries (chezmoi, starship, uv, fq, dasel), the full vendored
 # chezmoi source tree, and a standalone install-offline.sh (no Ansible required).
 #
 # Usage:
@@ -190,6 +190,7 @@ fi
 if [ "${DRY_RUN}" -eq 1 ]; then
   "${CHEZMOI_BIN}" init --source "${SCRIPT_DIR}/dotfiles" --apply --dry-run --verbose
 else
+  mkdir -p "${HOME}"
   "${CHEZMOI_BIN}" init --source "${SCRIPT_DIR}/dotfiles" --apply --force
   printf 'Offline dotfiles installation complete (bins=%s).\n' "${BIN_DIR}"
 fi
