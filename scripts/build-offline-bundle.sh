@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build a self-contained offline bundle:
 #   dist/dotfiles-<os>-<arch>-<short-sha>.tgz
-# Bundles pinned single-binaries (chezmoi, starship, uv, fq, dasel), the full vendored
-# chezmoi source tree, and a standalone install-offline.sh (no Ansible required).
+# Bundles pinned single-binaries (chezmoi, starship, uv, fq, dasel, switcher,
+# stern, kubectl-tree), the full vendored chezmoi source tree, and a standalone
+# install-offline.sh (no Ansible required).
 #
 # Usage:
 #   ./scripts/build-offline-bundle.sh [linux] [amd64|arm64]
@@ -60,6 +61,21 @@ sha256_verify() {
   fi
 }
 
+github_release_sha256() {
+  local repo="$1"
+  local tag="$2"
+  local asset="$3"
+  local digest
+  digest="$(
+    curl -fsSL "https://api.github.com/repos/${repo}/releases/tags/${tag}" 2>/dev/null \
+      | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((a.get('digest','') for a in d.get('assets',[]) if a.get('name')=='${asset}'), ''))" 2>/dev/null \
+      || true
+  )"
+  if [ "${digest#sha256:}" != "${digest}" ]; then
+    printf '%s\n' "${digest#sha256:}"
+  fi
+}
+
 echo "=== Building ${BUNDLE_NAME}.tgz ==="
 
 # 1. chezmoi
@@ -112,24 +128,55 @@ DASEL_BIN="dasel_${TARGET_OS}_${TARGET_ARCH}"
 DASEL_BASE="https://github.com/TomWright/dasel/releases/download/v${DASEL_VERSION}"
 echo "  -> dasel v${DASEL_VERSION} (${TARGET_ARCH})"
 curl -fsSL "${DASEL_BASE}/${DASEL_BIN}" -o "${TMP_DIR}/${DASEL_BIN}"
-DASEL_DIGEST="$(
-  curl -fsSL "https://api.github.com/repos/TomWright/dasel/releases/tags/v${DASEL_VERSION}" 2>/dev/null \
-    | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((a.get('digest','') for a in d.get('assets',[]) if a.get('name')=='${DASEL_BIN}'), ''))" 2>/dev/null \
-    || true
-)"
-if [ "${DASEL_DIGEST#sha256:}" != "${DASEL_DIGEST}" ]; then
-  sha256_verify "${DASEL_DIGEST#sha256:}" "${TMP_DIR}/${DASEL_BIN}"
+DASEL_SHA="$(github_release_sha256 "TomWright/dasel" "v${DASEL_VERSION}" "${DASEL_BIN}")"
+if [ -n "${DASEL_SHA}" ]; then
+  sha256_verify "${DASEL_SHA}" "${TMP_DIR}/${DASEL_BIN}"
 fi
 cp "${TMP_DIR}/${DASEL_BIN}" "${STAGE}/bin/dasel"
 chmod 0755 "${STAGE}/bin/dasel"
 
-# 5. Copy dotfiles source tree (.chezmoiroot + home/)
+# 6. kubeswitch (switcher — release tags omit 'v' prefix; single static binary)
+SWITCHER_BIN="switcher_${TARGET_OS}_${TARGET_ARCH}"
+SWITCHER_BASE="https://github.com/danielfoehrKn/kubeswitch/releases/download/${KUBESWITCH_VERSION}"
+echo "  -> kubeswitch ${KUBESWITCH_VERSION} (${TARGET_ARCH})"
+curl -fsSL "${SWITCHER_BASE}/${SWITCHER_BIN}" -o "${TMP_DIR}/${SWITCHER_BIN}"
+SWITCHER_SHA="$(github_release_sha256 "danielfoehrKn/kubeswitch" "${KUBESWITCH_VERSION}" "${SWITCHER_BIN}")"
+if [ -n "${SWITCHER_SHA}" ]; then
+  sha256_verify "${SWITCHER_SHA}" "${TMP_DIR}/${SWITCHER_BIN}"
+fi
+cp "${TMP_DIR}/${SWITCHER_BIN}" "${STAGE}/bin/switcher"
+chmod 0755 "${STAGE}/bin/switcher"
+
+# 7. stern
+STERN_TAR="stern_${STERN_VERSION}_${TARGET_OS}_${TARGET_ARCH}.tar.gz"
+STERN_BASE="https://github.com/stern/stern/releases/download/v${STERN_VERSION}"
+echo "  -> stern v${STERN_VERSION} (${TARGET_ARCH})"
+curl -fsSL "${STERN_BASE}/${STERN_TAR}" -o "${TMP_DIR}/${STERN_TAR}"
+curl -fsSL "${STERN_BASE}/checksums.txt" -o "${TMP_DIR}/stern.sums"
+STERN_SHA="$(awk -v f="${STERN_TAR}" '$2 == f {print $1; exit}' "${TMP_DIR}/stern.sums")"
+sha256_verify "${STERN_SHA}" "${TMP_DIR}/${STERN_TAR}"
+tar -xzf "${TMP_DIR}/${STERN_TAR}" -C "${STAGE}/bin" stern
+chmod 0755 "${STAGE}/bin/stern"
+
+# 8. kubectl-tree (standalone kubectl plugin on $PATH; no krew required)
+KTREE_TAR="kubectl-tree_v${KUBECTL_TREE_VERSION}_${TARGET_OS}_${TARGET_ARCH}.tar.gz"
+KTREE_BASE="https://github.com/ahmetb/kubectl-tree/releases/download/v${KUBECTL_TREE_VERSION}"
+echo "  -> kubectl-tree v${KUBECTL_TREE_VERSION} (${TARGET_ARCH})"
+curl -fsSL "${KTREE_BASE}/${KTREE_TAR}" -o "${TMP_DIR}/${KTREE_TAR}"
+KTREE_SHA="$(github_release_sha256 "ahmetb/kubectl-tree" "v${KUBECTL_TREE_VERSION}" "${KTREE_TAR}")"
+if [ -n "${KTREE_SHA}" ]; then
+  sha256_verify "${KTREE_SHA}" "${TMP_DIR}/${KTREE_TAR}"
+fi
+tar -xzf "${TMP_DIR}/${KTREE_TAR}" -C "${STAGE}/bin" kubectl-tree
+chmod 0755 "${STAGE}/bin/kubectl-tree"
+
+# 9. Copy dotfiles source tree (.chezmoiroot + home/)
 cp "${REPO_ROOT}/.chezmoiroot" "${STAGE}/dotfiles/.chezmoiroot"
 cp -R "${REPO_ROOT}/home" "${STAGE}/dotfiles/home"
 cp "${REPO_ROOT}/plugins.lock" "${STAGE}/plugins.lock"
 cp "${REPO_ROOT}/binaries.env" "${STAGE}/binaries.env"
 
-# 6. Write standalone offline installer (zero Ansible, zero internet required)
+# 10. Write standalone offline installer (zero Ansible, zero internet required)
 cat > "${STAGE}/install-offline.sh" <<'EOF'
 #!/bin/sh
 # Standalone airgap installer for dotfiles + bundled single-binaries.
@@ -177,7 +224,7 @@ if [ "${INSTALL_BINS}" -eq 1 ]; then
     printf '[dry-run] Would install binaries into %s\n' "${BIN_DIR}"
   else
     mkdir -p "${BIN_DIR}"
-    for b in chezmoi starship uv uvx fq dasel; do
+    for b in chezmoi starship uv uvx fq dasel switcher stern kubectl-tree; do
       if [ -f "${SCRIPT_DIR}/bin/${b}" ]; then
         cp "${SCRIPT_DIR}/bin/${b}" "${BIN_DIR}/${b}"
         chmod 0755 "${BIN_DIR}/${b}"

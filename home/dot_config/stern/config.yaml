@@ -1,0 +1,2 @@
+# Keep stern output monochrome to match dotfiles aesthetic
+color: never

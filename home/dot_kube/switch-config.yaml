@@ -1,0 +1,9 @@
+# kubeswitch filesystem-only store (airgap-safe; zero cloud API calls)
+kind: SwitchConfig
+version: v1alpha1
+kubeconfigStores:
+  - kind: filesystem
+    kubeconfigName: "*.yaml"
+    paths:
+      - ~/.kube/clusters/
+    showPrefix: false

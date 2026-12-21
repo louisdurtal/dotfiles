@@ -1,6 +1,6 @@
 # Minimal monochrome 2-line Starship prompt (zero colors, zero emojis)
 add_newline = false
-format = """$hostname$directory$git_branch$cmd_duration
+format = """$hostname$directory$git_branch$kubernetes${env_var._DOTFILES_TALOS_CTX}$cmd_duration
 $character"""
 
 [hostname]
@@ -17,6 +17,17 @@ style = ""
 [git_branch]
 symbol = ""
 format = "[(git:$branch)]($style) "
+style = ""
+
+[kubernetes]
+disabled = false
+detect_env_vars = ["KUBECONFIG"]
+symbol = ""
+format = "[(k8s:$context(/$namespace))]($style) "
+style = ""
+
+[env_var._DOTFILES_TALOS_CTX]
+format = "[(talos:$env_value)]($style) "
 style = ""
 
 [cmd_duration]

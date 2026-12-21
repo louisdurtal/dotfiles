@@ -88,6 +88,8 @@ for req in \
   home/dot_tmux.conf \
   home/dot_editorconfig \
   home/dot_config/starship.toml \
+  home/dot_config/stern/config.yaml \
+  home/dot_kube/switch-config.yaml \
   home/dot_psqlrc \
   home/dot_my.cnf \
   home/dot_sqliterc \
@@ -111,3 +113,43 @@ if [ -n "${BAD_VENDOR}" ]; then
   exit 1
 fi
 echo "  [OK] No chezmoi-special filenames in vendored plugins"
+
+if command -v zsh >/dev/null 2>&1; then
+  echo "=== 6. Zsh template syntax & ZLE abbreviation tests ==="
+  RENDERED_ZSHRC="${TMP_DIR}/zshrc"
+  awk '
+    /^\{\{- if eq \.chezmoi\.os "darwin" \}\}$/ { skip=1; next }
+    /^\{\{- else \}\}$/ { skip=0; next }
+    /^\{\{- end \}\}$/ { skip=0; next }
+    !skip { print }
+  ' "${REPO_ROOT}/home/dot_zshrc.tmpl" > "${RENDERED_ZSHRC}"
+  zsh -n "${RENDERED_ZSHRC}"
+  echo "  [OK] zsh -n dot_zshrc.tmpl (linux render)"
+
+  # Functional verification of ZLE abbreviation expander & Talos prompt sync
+  ABBR_SNIPPET="${TMP_DIR}/abbr_funcs.zsh"
+  awk '/^typeset -gA _DOTFILES_CMD_ABBR=/,/^_dotfiles_expand_abbr_space\(\)/ { if ($0 !~ /^_dotfiles_expand_abbr_space/) print }' "${RENDERED_ZSHRC}" > "${ABBR_SNIPPET}"
+  awk '/^_DOTFILES_LAST_TALOSCONFIG=/,/^precmd_functions\+=\(_dotfiles_sync_talos_prompt\)/ { if ($0 !~ /^precmd_functions/) print }' "${RENDERED_ZSHRC}" >> "${ABBR_SNIPPET}"
+  zsh -fc '
+    set -eu
+    source "$1"
+
+    LBUFFER="kgp"; _dotfiles_expand_abbr; [[ "$LBUFFER" == "kubectl get pods" ]]
+    LBUFFER="  kgpvc"; _dotfiles_expand_abbr; [[ "$LBUFFER" == "  kubectl get pvc" ]]
+    LBUFFER="echo hi; kgpa"; _dotfiles_expand_abbr; [[ "$LBUFFER" == "echo hi; kubectl get pods -A" ]]
+    LBUFFER="echo kgp"; ! _dotfiles_expand_abbr && [[ "$LBUFFER" == "echo kgp" ]]
+    LBUFFER="kubectl run x kdr"; _dotfiles_expand_abbr; [[ "$LBUFFER" == "kubectl run x --dry-run=client -o yaml" ]]
+    LBUFFER="kubectl delete pod x know"; _dotfiles_expand_abbr; [[ "$LBUFFER" == "kubectl delete pod x --force --grace-period=0" ]]
+
+    TFILE="$2/talos.yaml"
+    printf "context: base\n" > "$TFILE"
+    TALOSCONFIG="$TFILE" _dotfiles_sync_talos_prompt
+    [[ "${_DOTFILES_TALOS_CTX:-}" == "base" ]]
+    unset TALOSCONFIG
+    _dotfiles_sync_talos_prompt
+    [[ -z "${_DOTFILES_TALOS_CTX:-}" ]]
+  ' _ "${ABBR_SNIPPET}" "${TMP_DIR}"
+  echo "  [OK] ZLE abbreviations & Talos prompt sync functional tests passed"
+else
+  echo "=== 6. zsh (not installed locally; skipped) ==="
+fi

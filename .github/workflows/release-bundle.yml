@@ -49,10 +49,15 @@ jobs:
           test -x "${TMP}/bin/uv"
           test -x "${TMP}/bin/fq"
           test -x "${TMP}/bin/dasel"
+          test -x "${TMP}/bin/switcher"
+          test -x "${TMP}/bin/stern"
+          test -x "${TMP}/bin/kubectl-tree"
           test -f "${TMP}/fakehome/.zshrc"
           test -f "${TMP}/fakehome/.vimrc"
           test -f "${TMP}/fakehome/.tmux.conf"
           test -f "${TMP}/fakehome/.config/starship.toml"
+          test -f "${TMP}/fakehome/.config/stern/config.yaml"
+          test -f "${TMP}/fakehome/.kube/switch-config.yaml"
           test -x "${TMP}/fakehome/.local/bin/bcp"
           rm -rf "${TMP}"
 
@@ -96,5 +101,5 @@ jobs:
             dist/dotfiles-*.tgz \
             dist/SHA256SUMS \
             --title "Dotfiles offline bundle ${TAG}" \
-            --notes "Self-contained offline dotfiles + pinned single-binaries (chezmoi, starship, uv, fq, dasel)." \
+            --notes "Self-contained offline dotfiles + pinned single-binaries (chezmoi, starship, uv, fq, dasel, switcher, stern, kubectl-tree)." \
             || gh release upload "${TAG}" dist/dotfiles-*.tgz dist/SHA256SUMS --clobber

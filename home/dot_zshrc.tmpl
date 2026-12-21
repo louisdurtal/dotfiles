@@ -133,6 +133,155 @@ alias mls="stat -f '%A %N'"
 alias mls="stat -c '%a %n'"
 {{- end }}
 alias s="sudo -E"
+alias k="kubectl"
+
+# --- Cached completion init + lazy kubectl/talosctl completions ---
+_DOTFILES_ZSH_CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/zsh"
+mkdir -p "${_DOTFILES_ZSH_CACHE}" 2>/dev/null || true
+fpath=("${_DOTFILES_ZSH_CACHE}" $fpath)
+autoload -Uz compinit
+() {
+  local dump="${_DOTFILES_ZSH_CACHE}/zcompdump"
+  local -a stale=( "${dump}"(Nmh+24) )
+  if [[ ! -f "${dump}" || ${#stale} -gt 0 ]]; then
+    compinit -d "${dump}"
+  else
+    compinit -C -d "${dump}"
+  fi
+}
+
+_dotfiles_lazy_comp() {
+  local cmd="$1"
+  local cache="${_DOTFILES_ZSH_CACHE}/_${cmd}"
+  local bin="${commands[$cmd]}"
+  if [[ -n "${bin}" && ( ! -s "${cache}" || "${bin}" -nt "${cache}" ) ]]; then
+    "${bin}" completion zsh >| "${cache}" 2>/dev/null
+  fi
+  if [[ -s "${cache}" ]]; then
+    unfunction "_${cmd}_lazy" 2>/dev/null || true
+    source "${cache}"
+    [[ "${cmd}" == "kubectl" ]] && compdef _kubectl kubectl k
+    "_${cmd}"
+  fi
+}
+
+if command -v kubectl >/dev/null 2>&1; then
+  _kubectl_lazy() { _dotfiles_lazy_comp kubectl; }
+  compdef _kubectl_lazy kubectl k
+fi
+if command -v talosctl >/dev/null 2>&1; then
+  _talosctl_lazy() { _dotfiles_lazy_comp talosctl; }
+  compdef _talosctl_lazy talosctl
+fi
+
+# --- Kubernetes & Talos context switching (per-shell isolated, fail-closed) ---
+_DOTFILES_LAST_TALOSCONFIG="__init__"
+_dotfiles_sync_talos_prompt() {
+  if [[ "${TALOSCONFIG:-}" == "${_DOTFILES_LAST_TALOSCONFIG}" ]]; then
+    return
+  fi
+  _DOTFILES_LAST_TALOSCONFIG="${TALOSCONFIG:-}"
+  if [[ -n "${TALOSCONFIG:-}" && -r "${TALOSCONFIG}" ]]; then
+    local tctx
+    tctx="$(awk '/^context:[[:space:]]*/{gsub(/["\047]/, "", $2); print $2; exit}' "${TALOSCONFIG}" 2>/dev/null)"
+    if [[ -n "${tctx}" ]]; then
+      export _DOTFILES_TALOS_CTX="${tctx}"
+    else
+      unset _DOTFILES_TALOS_CTX
+    fi
+  else
+    unset _DOTFILES_TALOS_CTX
+  fi
+}
+precmd_functions+=(_dotfiles_sync_talos_prompt)
+
+if command -v switcher >/dev/null 2>&1; then
+  source <(switcher init zsh)
+
+  kctx() {
+    switch "$@" || return $?
+    local cfg="${KUBECONFIG%%:*}"
+    local ctx=""
+    if [[ -n "${cfg}" && -r "${cfg}" ]]; then
+      ctx="$(awk '/^current-context:[[:space:]]*/{gsub(/["\047]/, "", $2); print $2; exit}' "${cfg}" 2>/dev/null)"
+    fi
+    if [[ -n "${ctx}" && -r "${HOME}/.talos/clusters/${ctx}.yaml" ]]; then
+      export TALOSCONFIG="${HOME}/.talos/clusters/${ctx}.yaml"
+    else
+      unset TALOSCONFIG
+    fi
+    _dotfiles_sync_talos_prompt
+  }
+
+  kns() {
+    switch ns "$@"
+  }
+fi
+
+# --- Kubernetes & Talos ZLE abbreviations (inline expansion -> auditable history) ---
+typeset -gA _DOTFILES_CMD_ABBR=(
+  kgp   "kubectl get pods"
+  kgpa  "kubectl get pods -A"
+  kgpw  "kubectl get pods -o wide"
+  kgn   "kubectl get nodes -o wide"
+  kgns  "kubectl get namespaces"
+  kgsvc "kubectl get svc"
+  kgd   "kubectl get deploy"
+  kgds  "kubectl get ds"
+  kgpvc "kubectl get pvc"
+  kgev  "kubectl get events --sort-by=.lastTimestamp"
+  kga   "kubectl get all"
+  kdp   "kubectl describe pod"
+  kdn   "kubectl describe node"
+  kdd   "kubectl describe deploy"
+  kl    "kubectl logs"
+  klf   "kubectl logs -f"
+  kex   "kubectl exec -it"
+  krm   "kubectl delete"
+  kaf   "kubectl apply -f"
+  kdf   "kubectl diff -f"
+  kdbg  "kubectl debug -it"
+  ktr   "kubectl tree"
+  tctl  "talosctl"
+)
+typeset -gA _DOTFILES_ARG_ABBR=(
+  kdr   "--dry-run=client -o yaml"
+  know  "--force --grace-period=0"
+)
+
+_dotfiles_expand_abbr() {
+  local word
+  local -a match mbegin mend
+  # Command-position abbreviation (start of line or right after ; && || |)
+  if [[ "${LBUFFER}" =~ '(^[[:space:]]*|.*[;&|][[:space:]]*)([[:alnum:]_-]+)$' ]]; then
+    word="${match[2]}"
+    if [[ -n "${_DOTFILES_CMD_ABBR[$word]+x}" ]]; then
+      LBUFFER="${LBUFFER%$word}${_DOTFILES_CMD_ABBR[$word]}"
+      return 0
+    fi
+  fi
+  # Standalone flag abbreviation (preceded by whitespace)
+  if [[ "${LBUFFER}" =~ '[[:space:]]([[:alnum:]_-]+)$' ]]; then
+    word="${match[1]}"
+    if [[ -n "${_DOTFILES_ARG_ABBR[$word]+x}" ]]; then
+      LBUFFER="${LBUFFER%$word}${_DOTFILES_ARG_ABBR[$word]}"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+_dotfiles_expand_abbr_space() {
+  _dotfiles_expand_abbr
+  if (( $+widgets[autopair-insert] )); then
+    zle autopair-insert
+  else
+    zle self-insert
+  fi
+}
+zle -N _dotfiles_expand_abbr_space
+bindkey -M viins ' ' _dotfiles_expand_abbr_space
+bindkey -M viins '^X ' magic-space
 
 # --- Starship prompt (2-line status + transient output compaction) ---
 if command -v starship >/dev/null 2>&1; then
@@ -145,6 +294,7 @@ if command -v starship >/dev/null 2>&1; then
   precmd_functions+=(_dotfiles_restore_prompt)
 
   _dotfiles_transient_accept_line() {
+    _dotfiles_expand_abbr
     PROMPT='> '
     RPROMPT=''
     zle .reset-prompt
@@ -160,6 +310,12 @@ if command -v starship >/dev/null 2>&1; then
     fi
     return $(( 128 + $1 ))
   }
+else
+  _dotfiles_expand_abbr_accept_line() {
+    _dotfiles_expand_abbr
+    zle .accept-line
+  }
+  zle -N accept-line _dotfiles_expand_abbr_accept_line
 fi
 
 # Optional host-local overrides (never tracked in git)
